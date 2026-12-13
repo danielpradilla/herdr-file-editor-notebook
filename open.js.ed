@@ -1,0 +1,20 @@
+42c
+  const readers = spaces().flatMap((space) => space.tabs).filter((tab) => tab.name.endsWith(" (reader)"));
+  const mine = file.reader
+    ? readers.find((tab) => tab.name === titleOf(file) && live.includes(tab.id) && !claimed.has(tab.id))?.id
+    : live.find((id) => !claimed.has(id) && !readers.some((tab) => tab.id === id));
+.
+29c
+    props: { file: { path: file.path, ...(file.on && { on: file.on }), ...(file.reader && { reader: true }) } },
+.
+27c
+    name: titleOf(file),
+.
+13c
+export const keyOf = (file) => `${file.reader ? "reader:" : ""}${file.on ?? ""}:${file.path}`;
+const titleOf = (file) => `${file.path.split(/[\\/]/).pop()}${file.reader ? " (reader)" : ""}`;
+.
+8c
+import { panes, run, setShared, shared, spaces } from "herdr";
+.
+w

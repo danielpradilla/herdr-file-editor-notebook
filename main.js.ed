@@ -1,0 +1,214 @@
+800a
+    if (!this.file.on && !this.file.reader) root.child(this.environmentPicker(t));
+.
+798c
+    root.child(this.file.reader
+      ? h_flex().h(36).flex_none().px(12).gap(10).items_center().border_b(1).border_color(t.border)
+        .child(div().min_w(0).truncate().font_medium().child(baseName(this.file.path)))
+        .child(div().flex_none().text_size(12).text_color(t.muted).child("Read only"))
+      : this.toolbar(t));
+.
+737c
+      if (!this.file.reader) gutter.child(
+.
+719c
+      if (!cell.source.trim()) return div().text_color(t.dim).text_size(13).child(this.file.reader ? "Empty text cell." : "Empty text cell. Double-click to write.");
+.
+648,649c
+      .child(this.button({ id: "run", icon: "play", text: "Run", label: "Run cell (Ctrl+Enter)", disabled: noRun || cell?.type !== "code", onClick: (cx) => this.runCells([cell], cx) }))
+      .child(this.button({ id: "run-all", icon: "play", text: "Run all", label: "Run every cell from the top", disabled: noRun, onClick: (cx) => this.runCells(this.cells, cx) }))
+.
+634c
+    const noRun = off || state === "switching";
+    const dot = { off: t.dim, starting: t.working, idle: t.idle, busy: t.working, restarting: t.working, switching: t.working, dead: t.blocked }[state];
+.
+628a
+  environmentPicker(t) {
+    const current = this.environment, locked = this.environmentLocked;
+    const rowHeight = 34, visibleRows = 10;
+    const selected = current ? `${current.label} · ${current.detail}` : null;
+    return v_flex().flex_none().px(8).py(4).gap(4).border_b(1).border_color(t.border)
+      .child(h_flex().min_w(0).gap(8).items_center()
+        .child(Button.new("python-environment").tab_stop(true).flex_none().h(25).px(7).rounded(5)
+          .bg(t.raised).focus((s) => s.bg(t.selected)).hover((s) => s.bg(t.hover))
+          .text_size(12).disabled(locked || !this.environments.length)
+          .on_click((_event, cx) => this.toggleEnvironments(cx))
+          .child(this.environmentOpen ? "Close environments" : "Python environment…"))
+        .child(div().min_w(0).truncate().text_size(12).text_color(t.muted)
+          .tooltip(selected ?? "")
+          .child(selected ?? this.environmentError ?? "Finding Python environments…")))
+      .when(this.environmentOpen, (panel) => panel.child(v_flex().gap(4)
+        .child(div().px(7).text_size(12).text_color(t.muted).whitespace_normal()
+          .child(this.environments.length > visibleRows
+            ? "Scroll for more environments. Switching stops the current kernel."
+            : "Switching stops the current kernel. Run a cell to start the selected environment."))
+        .child(v_flex().id("python-environments").track_scroll(this.environmentScroll).overflow_y_scrollbar()
+          .h(Math.min(this.environments.length, visibleRows) * rowHeight).flex_none()
+          .children(this.environments.map((choice, index) =>
+            Button.new(`python-choice-${index}`).tab_stop(true).w_full().min_w(0).h(rowHeight).flex_none().px(7).rounded(5)
+              .flex().items_center().justify_start()
+              .bg(index === this.environmentIndex ? t.selected : t.background)
+              .focus((s) => s.bg(t.selected)).hover((s) => s.bg(t.hover))
+              .tooltip(choice.detail).disabled(locked)
+              .on_click((_event, cx) => this.selectEnvironment(choice, cx))
+              .child(v_flex().min_w(0).items_start()
+                .child(div().text_size(12).truncate().child(
+                  choice.id === current?.id ? `${choice.label} (selected)` : choice.label,
+                ))
+                .child(div().text_size(11).text_color(t.muted).truncate().child(choice.detail))),
+          )))));
+  }
+
+.
+564a
+    if (this.environmentOpen) {
+      if (key === "escape") {
+        this.environmentOpen = false;
+        cx.notify();
+      } else if (key === "up" || key === "down") {
+        const next = this.environmentIndex + (key === "up" ? -1 : 1);
+        this.environmentIndex = Math.max(0, Math.min(this.environments.length - 1, next));
+        this.environmentScroll.scroll_to_item(this.environmentIndex);
+        cx.notify();
+      } else if (key === "enter") {
+        this.selectEnvironment(this.environments[this.environmentIndex], cx);
+      } else return;
+      return stop();
+    }
+.
+549a
+    else if (command === "environment") this.toggleEnvironments(cx);
+.
+538,541c
+    await this.detachKernel();
+.
+516a
+    if (this.kernelState === "switching") return;
+.
+387,390c
+      const project = this.environment ?? await this.discoverEnvironments(cx);
+      if (this.closed) throw new Error("closed");
+      if (!project) throw new Error(this.environmentError ?? "No Python environment is available.");
+      this.project = project;
+      const server = await serverFor(project, this.id, cx);
+      if (this.closed) throw new Error("closed");
+      const inside = folder === project.root ? "" : folder.slice(project.root.replace(/\/$/, "").length + 1);
+      const kernel = await Kernel.start(server, inside);
+.
+371c
+          const id = await kernel.execute(cell.source);
+          cell.outputs = [];
+          cell.outputsChanged = true;
+          cell.count = null;
+          this.runs.set(id, cell);
+          this.changed();
+.
+364d
+357,362c
+    this.environmentOpen = false;
+    for (const cell of queue) cell.running = "queued";
+.
+353c
+    if (this.readonly || this.kernelState === "switching") return;
+.
+347a
+  discoverEnvironments(cx) {
+    if (!this.environmentPromise) {
+      this.environmentPromise = environmentsFor(folderOf(this.file.path), home()).then((choices) => {
+        this.environments = choices;
+        this.environment = choices[0] ?? null;
+        return this.environment;
+      }, () => {
+        this.environmentError = "Could not find Python environments. Reopen the notebook to try again.";
+        return null;
+      });
+      cx.spawn(async (cx) => {
+        await this.environmentPromise;
+        cx.notify();
+      });
+    }
+    return this.environmentPromise;
+  }
+
+  get environmentLocked() {
+    return ["starting", "busy", "restarting", "switching"].includes(this.kernelState) ||
+      this.cells.some((cell) => cell.running);
+  }
+
+  toggleEnvironments(cx) {
+    if (this.environmentLocked || !this.environments.length) return;
+    this.environmentOpen = !this.environmentOpen;
+    this.environmentIndex = Math.max(0, this.environments.indexOf(this.environment));
+    if (this.environmentOpen) this.environmentScroll.scroll_to_item(this.environmentIndex);
+    this.handle.focus();
+    cx.notify();
+  }
+
+  selectEnvironment(choice, cx) {
+    if (!choice || this.environmentLocked) return;
+    this.environmentOpen = false;
+    this.handle.focus();
+    if (choice.id !== this.environment?.id) {
+      this.environment = choice;
+      this.notice = null;
+      if (this.project) {
+        this.kernelState = "switching";
+        cx.spawn(async (cx) => {
+          try {
+            await this.detachKernel();
+          } catch (error) {
+            this.notice = String(error?.message ?? error);
+          } finally {
+            this.kernelState = "off";
+            cx.notify();
+          }
+        });
+      }
+    }
+    cx.notify();
+  }
+
+  async detachKernel() {
+    const { project, kernel } = this;
+    this.project = null;
+    this.kernel = null;
+    this.kernelPromise = null;
+    if (!project) return;
+    const last = release(project, this.id);
+    if (last === false) await kernel?.shutdown();
+    else await last;
+  }
+
+.
+109c
+    return Boolean(this.file?.on || this.file?.reader || this.problem);
+.
+84a
+      if (!this.file.reader) {
+        sweep();
+        if (!this.file.on) this.discoverEnvironments(cx);
+      }
+.
+83d
+74a
+    this.environments = [];
+    this.environment = null;
+    this.environmentPromise = null;
+    this.environmentError = null;
+    this.environmentOpen = false;
+    this.environmentIndex = 0;
+    this.environmentScroll = ScrollHandle.new();
+.
+56c
+    this.file = p.file?.path ? { path: p.file.path, on: p.file.on ?? null, reader: p.file.reader === true } : null;
+.
+49a
+  switching: "Switching environment…",
+.
+13c
+import { Kernel, environmentsFor, release, serverFor, serverTerminal, sleep, sweep } from "./kernel.js";
+.
+8c
+import { Button, h_flex, v_flex, Editor, EditorState, ScrollHandle, TextView } from "gpui-base";
+.
+w

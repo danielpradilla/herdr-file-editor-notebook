@@ -1,0 +1,157 @@
+159,162c
+  static async start(server, folder) {
+    const kernel = await api(server, "/api/kernels", "POST", { name: "python3", path: folder });
+.
+146c
+  const server = registry()[project.id];
+.
+141c
+  remember(id, null);
+.
+135,139c
+  const { id } = project;
+  const set = users.get(id);
+  if (!set?.delete(user) || set.size) return false;
+  users.delete(id);
+  const server = registry()[id];
+  starting.delete(id);
+.
+129c
+  return starting.get(id);
+.
+122,127c
+  const { id } = project;
+  if (!users.has(id)) users.set(id, new Set());
+  users.get(id).add(user);
+  if (!starting.has(id)) {
+    const promise = Promise.resolve().then(() => startServer(project, cx, () => starting.get(id) === promise));
+    starting.set(id, promise);
+    promise.catch(() => {
+      if (starting.get(id) === promise) starting.delete(id);
+    });
+.
+120c
+// The server for an environment, started once even when requests overlap.
+.
+116,117c
+  throw new Error("The notebook no longer needs this server.");
+.
+112c
+      if (active()) {
+        remember(project.id, null);
+        exec("hc", ["kill", terminal]).catch(() => {});
+      }
+.
+108c
+    if (!active()) break;
+    if (await alive(server)) {
+      if (active()) return server;
+      break;
+    }
+.
+106c
+  while (active()) {
+.
+104a
+  // Register immediately so release can kill it even if its pane timer has stopped.
+  remember(project.id, server);
+.
+103a
+  if (!active()) {
+    exec("hc", ["kill", terminal]).catch(() => {});
+    throw new Error("The notebook no longer needs this server.");
+  }
+.
+93c
+  const name = `nb-${createHash("sha1").update(project.id).digest("hex").slice(0, 6)}-${randomBytes(2).toString("hex")}`;
+.
+87,89c
+async function startServer(project, cx, active) {
+  if (project.python) {
+    const result = await exec(project.python, ["-I", "-c", "import ipykernel"]).catch((error) => ({ code: 1, stderr: String(error) }));
+    if (result.code !== 0) {
+      const python = `'${project.python.replaceAll("'", "'\\''")}'`;
+      throw new Error(`Could not import ipykernel in the selected environment (${project.python}). Install it there with ${python} -m pip install ipykernel or uv pip install --python ${python} ipykernel, then try again.${result.stderr?.trim() ? `\n${result.stderr.trim()}` : ""}`);
+    }
+  }
+  if (!active()) throw new Error("The notebook no longer needs this server.");
+  const known = registry()[project.id];
+  const reachable = known && (await alive(known));
+  if (!active()) throw new Error("The notebook no longer needs this server.");
+  if (reachable) return known;
+  if (known) {
+    remember(project.id, null);
+    exec("hc", ["kill", known.terminal]).catch(() => {});
+  }
+.
+83c
+    remember(id, null);
+.
+80,81c
+  for (const [id, server] of Object.entries(registry())) {
+    if (users.get(id)?.size) continue;
+.
+54,55c
+  if (server) all[id] = server;
+  else delete all[id];
+.
+52c
+function remember(id, server) {
+.
+45c
+    "python", "-I", "-c", BOOTSTRAP, project.python ?? "", "--no-browser",
+.
+43d
+38,39c
+  const env = project.kind === "uv" ? [] : ["--no-project", "--isolated"];
+.
+35,36c
+    ServerApp.launch_instance(argv=sys.argv[1:], kernel_spec_manager_class=SelectedKernelSpecManager)
+`;
+
+.
+29,33c
+python = sys.argv.pop(1)
+if python:
+    # Subprocesses launched by cells should not pick up the server-only environment.
+    server_bin = str(Path(sys.executable).parent)
+    selected_bin = str(Path(python).parent)
+    paths = os.environ.get("PATH", os.defpath).split(os.pathsep)
+    os.environ["PATH"] = os.pathsep.join([selected_bin, *(p for p in paths if p not in {selected_bin, server_bin})])
+    os.environ.pop("VIRTUAL_ENV", None)
+else:
+    python = sys.executable
+with TemporaryDirectory(prefix="herdr-kernels-") as directory:
+    spec = Path(directory) / "python3"
+    spec.mkdir()
+    (spec / "kernel.json").write_text(json.dumps({
+        "argv": [python, "-m", "ipykernel_launcher", "-f", "{connection_file}"],
+        "display_name": "Python 3",
+        "language": "python"
+    }), encoding="utf-8")
+    class SelectedKernelSpecManager(KernelSpecManager):
+        def __init__(self, **kwargs):
+            super().__init__(kernel_dirs=[directory], ensure_native_kernel=False, **kwargs)
+.
+19,27c
+// The server's dependency overlay must not determine the selected kernel interpreter.
+const BOOTSTRAP = `
+import json, os, sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from jupyter_client.kernelspec import KernelSpecManager
+from jupyter_server.serverapp import ServerApp
+.
+13,14c
+const starting = new Map(); // environment ID -> Promise<server>
+const users = new Map(); // environment ID -> Set of notebook IDs using its server
+.
+9c
+export { environmentsFor } from "./environments.js";
+
+const SERVERS = "notebook.servers"; // { [environmentId]: { terminal, port, token } }
+.
+2c
+// herdr-core terminal, one per selected environment, and one kernel per notebook on it. The mod
+.
+w
